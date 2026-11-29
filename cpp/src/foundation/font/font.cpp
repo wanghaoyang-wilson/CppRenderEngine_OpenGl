@@ -8,6 +8,7 @@
 // ============================================================
 #include <PyRecT3D/font.h>
 #include <atomic>
+#include <cctype>
 #include <mutex>
 #include <unordered_map>
 
@@ -57,7 +58,6 @@ FontManager::FontManager() : impl_(new Impl()) {
     impl_->defaultFont->impl_->family = "BuiltinDefault";
     impl_->defaultFont->impl_->valid = true;
     impl_->defaultFont->addRef();
-    fonts().clear();
 }
 
 FontManager::~FontManager() {
@@ -71,13 +71,11 @@ FontManager& FontManager::instance() {
     return s;
 }
 
-std::unordered_map<std::string, FontAsset*>& FontManager::fonts() { return impl_->fonts; }
-
 static FontFormat detectFormat(const std::string& path) {
     auto pos = path.find_last_of('.');
     if (pos == std::string::npos) return FontFormat::Unknown;
     std::string ext = path.substr(pos);
-    for (auto& c : ext) c = (char)tolower(c);
+    for (auto& c : ext) c = (char)tolower((unsigned char)c);
     if (ext == ".ttf") return FontFormat::TTF;
     if (ext == ".ttc") return FontFormat::TTC;
     return FontFormat::Unknown;
