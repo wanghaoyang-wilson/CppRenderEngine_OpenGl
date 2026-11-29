@@ -26,9 +26,9 @@
 
 // 版本
 #define PYRECT3D_VERSION_MAJOR 0
-#define PYRECT3D_VERSION_MINOR 2
-#define PYRECT3D_VERSION_PATCH 1
-#define PYRECT3D_VERSION_STRING "0.2.1"
+#define PYRECT3D_VERSION_MINOR 3
+#define PYRECT3D_VERSION_PATCH 0
+#define PYRECT3D_VERSION_STRING "0.3.0"
 
 // ---------- 编译期模块开关（由构建脚本 / CMake 注入） ----------
 // 未定义的模块在构建时被整体裁剪，调用对应 API 返回 false。
@@ -55,3 +55,19 @@
   #define PYRECT3D_WITH_FBX 1
 #endif
 
+// ---------- 0.3 新增模块开关 ----------
+#ifndef PYRECT3D_WITH_EVENT_POOL
+  #define PYRECT3D_WITH_EVENT_POOL 1
+#endif
+#ifndef PYRECT3D_WITH_MODERN_UI
+  #define PYRECT3D_WITH_MODERN_UI 1
+#endif
+#ifndef PYRECT3D_WITH_FONT
+  #define PYRECT3D_WITH_FONT 1
+#endif
+#ifndef PYRECT3D_WITH_VIDEO_PACK
+  #define PYRECT3D_WITH_VIDEO_PACK 1
+#endif
+#ifndef PYRECT3D_WITH_D11
+  #define PYRECT3D_WITH_D11 1
+#endif
