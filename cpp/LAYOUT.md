@@ -16,28 +16,37 @@ cpp/
 │   ├── implicit.h             quick:: 隐式 API
 │   ├── collision.h            CollisionWorld、双碰撞箱、8 类事件
 │   ├── video.h                MediaManager、VideoPlayer、动态材质
+│   ├── video_pack.h           私有视频包 .pr3dvid / 帧目录 / 缓存生命周期
 │   ├── gui.h                  UIInstance、按钮/文本/输入框/容器
+│   ├── modern_ui.h            Modern UI：CheckBox/TabList/TreeList/ComboList、CSS 子集、拖动安全区
+│   ├── event_pool.h           事件三层自动升级：状态机→内存槽→事件池
+│   ├── font.h                 字体光栅化：TTF/TTC、默认字体兜底、引用计数
+│   ├── d11.h                  D11 外部插件层：导出表锚点 / 版本魔数 / loader 桩
+│   ├── open_compat.h          OpenReact3D 直调前缀 + 兼容宏映射头
 │   └── io.h  audio.h          OBJ 加载 / 音频
 │
 ├── src/                       实现（按职责分层，自上而下依赖）
 │   ├── foundation/            最底层，不依赖任何其它实现目录
 │   │   ├── math/              math.cpp（Mat4/Vec3/矩阵运算）
-│   │   └── io/                obj_loader.cpp（OBJ 解析）
+│   │   ├── io/                obj_loader.cpp（OBJ 解析）
+│   │   └── font/              font.cpp（字体资源、引用计数、字形缓存）
 │   ├── core/                  引擎内核：生命周期、事件、消息、应用注册
 │   │   ├── engine.cpp         Engine 单例
 │   │   ├── event_loop.cpp     主循环、六级优先级泵
 │   │   ├── message_queue.cpp  主/子队列
+│   │   ├── event_pool.cpp     事件三层自动升级（状态机/内存槽/事件池）
 │   │   ├── app_registry.h     内部注册表（不对外）
 │   │   ├── explicit_app.cpp   ExplicitApp / WindowInstance
 │   │   ├── implicit_api.cpp   quick::
+│   │   ├── d11/               d11_loader.cpp（D11 插件加载器）
 │   │   └── platform/          win7_input.cpp / x11_input.cpp / platform_private.h
 │   ├── graphics/              图形：渲染、GL 后端、合成
 │   │   ├── renderer.cpp       双路径（GL / 软件光栅化）
 │   │   ├── gl_backend.h/.cpp  glad 之上的封装，GLSL 330 / ES300 同源
 │   │   └── compositor.cpp     指令合并、2D/3D 局部更新
-│   ├── ui/                    2D 界面（gui.cpp）
+│   ├── ui/                    2D 界面（gui.cpp + modern_ui.cpp）
 │   ├── physics/               碰撞与射线（collision_world.cpp）
-│   ├── media/                 FFmpeg 解码 + 动态材质（video.cpp）
+│   ├── media/                 FFmpeg 解码 + 动态材质（video.cpp + video_pack.cpp）
 │   ├── audio/                 音频（audio.cpp）
 │   └── bindings/python/       pybind11 绑定，一个 bind_*.cpp 对一个头文件
 │
