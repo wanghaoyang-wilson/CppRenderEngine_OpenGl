@@ -16,7 +16,8 @@
 //  注意：DLL 外部导出层符号保持 React3D_* 不变，不要在插件侧包含本兼容头
 //  去直调 Open 内部符号。
 // ============================================================
-#pragma once
+#ifndef OPEN_REACT3D_COMPAT_H
+#define OPEN_REACT3D_COMPAT_H
 
 // 命名空间别名：直调层统一挂在 pyrect3d 下，Open 前缀体现在导出符号名上。
 namespace OpenReact3D = pyrect3d;
@@ -34,10 +35,4 @@ namespace OpenReact3D = pyrect3d;
 #define React3D_Video_Play           OpenReact3D_Video_Play
 #define React3D_Video_Stop           OpenReact3D_Video_Stop
 
-// 反向别名：Open 前缀直调层 → 旧 React3D 写法（便于老文档/老代码对照）。
-#define OpenReact3D_Render_DrawRect  React3D_Render_DrawRect
-#define OpenReact3D_Render_DrawLine  React3D_Render_DrawLine
-#define OpenReact3D_Render_DrawPoint React3D_Render_DrawPoint
-
-// 防重复包含守卫：兼容头不参与 DLL 导出，仅编译期符号重映射。
 #endif // OPEN_REACT3D_COMPAT_H
