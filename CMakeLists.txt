@@ -53,6 +53,7 @@ set(PYRECT3D_SOURCES
   ${PYRECT3D_SRC_DIR}/core/explicit_app.cpp
   ${PYRECT3D_SRC_DIR}/core/implicit_api.cpp
   ${PYRECT3D_SRC_DIR}/core/platform/platform_private.h
+  ${PYRECT3D_SRC_DIR}/core/platform/platform_info.cpp
   # foundation
   ${PYRECT3D_SRC_DIR}/foundation/math/math.cpp
   ${PYRECT3D_SRC_DIR}/foundation/io/obj_loader.cpp
