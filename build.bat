@@ -4,7 +4,7 @@ REM  PyRecT3D v0.2 — 交互式构建（Windows / Win7 及以上）
 REM
 REM  这一版彻底不依赖 CMake 与 NMake：
 REM    只用 MSVC 的 cl.exe / link.exe / lib.exe 直接编译源码，
-REM    产物在 build\ 下，DLL 与 LIB 二选一。
+REM    产物在 PY.build\ 下，DLL 与 LIB 二选一。
 REM
 REM  为什么提示文字是英文：Windows 控制台代码页不稳定
 REM  （GBK 与 UTF-8 混用会乱码），英文提示在任何代码页都能读。
@@ -18,7 +18,7 @@ set "SRC=cpp\src"
 set "INC=cpp\include"
 set "INCSRC=cpp\src"
 set "GLAD=cpp\third_party\glad"
-set "OBJ=build\obj"
+set "OBJ=PY.build\obj"
 
 REM ---------- defaults (press Enter to accept) ----------
 set "LIBTYPE=DLL"
@@ -122,7 +122,7 @@ set /p "ANS=Keep physics/collision module? (y/n) [y]: "
 if "%ANS%"=="n" set "WITH_PHYSICS=0"
 echo         -^> GUI=%WITH_GUI% VIDEO=%WITH_VIDEO% AUDIO=%WITH_AUDIO% PHYSICS=%WITH_PHYSICS%
 echo.
-echo        Also build the three C++ examples into build\ ? (y/n) [n]
+echo        Also build the three C++ examples into PY.build\ ? (y/n) [n]
 set "ANS="
 set /p "ANS=Examples: "
 if "%ANS%"=="y" set "BUILD_EXAMPLES=y"
@@ -147,7 +147,7 @@ if "%ANS%"=="y" set "PURGE=y"
 echo.
 
 REM ---------- clean output ----------
-if exist build rmdir /s /q build
+if exist PY.build rmdir /s /q PY.build
 mkdir "%OBJ%" 2>nul
 
 REM ---------- source list (keep in sync with CMakeLists.txt) ----------
@@ -167,6 +167,7 @@ if "%WITH_GUI%"=="1"     set "FILES=%FILES% %SRC%\ui\gui.cpp"
 if "%WITH_VIDEO%"=="1"   set "FILES=%FILES% %SRC%\media\video.cpp"
 if "%WITH_AUDIO%"=="1"   set "FILES=%FILES% %SRC%\audio\audio.cpp"
 if "%WITH_PHYSICS%"=="1" set "FILES=%FILES% %SRC%\physics\collision_world.cpp"
+set "FILES=%FILES% %SRC%\core\platform\platform_info.cpp"
 if exist "%SRC%\core\platform\win7_input.cpp" set "FILES=%FILES% %SRC%\core\platform\win7_input.cpp"
 
 REM ---------- compile flags ----------
@@ -190,24 +191,23 @@ if "%GL%"=="1" (
 REM ---------- link / archive ----------
 echo Linking ...
 if "%LIBTYPE%"=="DLL" (
-  set "LIBS=user32.lib gdi32.lib winmm.lib ole32.lib"
-  if "%GL%"=="1" set "LIBS=%LIBS% opengl32.lib"
+  set "LIBS=user32.lib gdi32.lib winmm.lib ole32.lib opengl32.lib dwmapi.lib"
   if "%CFG%"=="Release" (
-    link /nologo /DLL /LTCG /OUT:"build\PyRecT3D.dll" /IMPLIB:"build\PyRecT3D.lib" "%OBJ%\*.obj" !LIBS!
+    link /nologo /DLL /LTCG /OUT:"PY.build\PyRecT3D.dll" /IMPLIB:"PY.build\PyRecT3D.lib" "%OBJ%\*.obj" !LIBS!
   ) else (
-    link /nologo /DLL /DEBUG /OUT:"build\PyRecT3D.dll" /IMPLIB:"build\PyRecT3D.lib" "%OBJ%\*.obj" !LIBS!
+    link /nologo /DLL /DEBUG /OUT:"PY.build\PyRecT3D.dll" /IMPLIB:"PY.build\PyRecT3D.lib" "%OBJ%\*.obj" !LIBS!
   )
 ) else (
-  lib /nologo /OUT:"build\PyRecT3D.lib" "%OBJ%\*.obj"
+  lib /nologo /OUT:"PY.build\PyRecT3D.lib" "%OBJ%\*.obj"
 )
 if errorlevel 1 goto FAILED
 
 REM ---------- optional examples ----------
 if "%BUILD_EXAMPLES%"=="y" (
   echo Building examples ...
-  "%CL%" /nologo /std:c++17 /EHsc %OPT% /I"%INC%" examples_cpp\basic_cube.cpp /Fe"build\basic_cube.exe" /link /LIBPATH:"build" PyRecT3D.lib /SUBSYSTEM:CONSOLE
-  "%CL%" /nologo /std:c++17 /EHsc %OPT% /I"%INC%" examples_cpp\explicit_demo.cpp /Fe"build\explicit_demo.exe" /link /LIBPATH:"build" PyRecT3D.lib /SUBSYSTEM:CONSOLE
-  "%CL%" /nologo /std:c++17 /EHsc %OPT% /I"%INC%" examples_cpp\implicit_demo.cpp /Fe"build\implicit_demo.exe" /link /LIBPATH:"build" PyRecT3D.lib /SUBSYSTEM:CONSOLE
+  "%CL%" /nologo /std:c++17 /EHsc %OPT% /I"%INC%" examples_cpp\basic_cube.cpp /Fe"PY.build\basic_cube.exe" /link /LIBPATH:"PY.build" PyRecT3D.lib /SUBSYSTEM:CONSOLE
+  "%CL%" /nologo /std:c++17 /EHsc %OPT% /I"%INC%" examples_cpp\explicit_demo.cpp /Fe"PY.build\explicit_demo.exe" /link /LIBPATH:"PY.build" PyRecT3D.lib /SUBSYSTEM:CONSOLE
+  "%CL%" /nologo /std:c++17 /EHsc %OPT% /I"%INC%" examples_cpp\implicit_demo.cpp /Fe"PY.build\implicit_demo.exe" /link /LIBPATH:"PY.build" PyRecT3D.lib /SUBSYSTEM:CONSOLE
 )
 
 REM ---------- optional purge ----------
@@ -223,13 +223,13 @@ if "%PURGE%"=="y" (
 echo.
 echo ============================================================
 echo   DONE
-if "%LIBTYPE%"=="DLL" (echo   build\PyRecT3D.dll  +  build\PyRecT3D.lib ^(import lib^)) else (echo   build\PyRecT3D.lib)
+if "%LIBTYPE%"=="DLL" (echo   PY.build\PyRecT3D.dll  +  PY.build\PyRecT3D.lib ^(import lib^)) else (echo   PY.build\PyRecT3D.lib)
 echo.
 echo   Caller side, DLL mode:
 echo     include only cpp\include, then LoadLibraryA("PyRecT3D.dll")
 echo     and resolve PYRECT3D_CALL entries with GetProcAddress.
 echo   Caller side, LIB mode:
-echo     add /DPYRECT3D_STATIC=1 to YOUR project, link build\PyRecT3D.lib
+echo     add /DPYRECT3D_STATIC=1 to YOUR project, link PY.build\PyRecT3D.lib
 echo   GL=%GL%  GUI=%WITH_GUI% VIDEO=%WITH_VIDEO% AUDIO=%WITH_AUDIO% PHYSICS=%WITH_PHYSICS%
 echo ============================================================
 goto END
