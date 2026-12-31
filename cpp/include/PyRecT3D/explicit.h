@@ -111,6 +111,9 @@ public:
     // 创建并绑定 UI（多窗口下必须显式调用并 bindWindow）
     UIInstance* createUI();
 
+    // 本窗口的渲染器（UI 绘制挂载用）
+    Renderer* renderer();
+
     // 提交 3D 帧（保留帧缓冲，供 2D UI 叠加上去，实现“只更新 UI”）
     void renderScene();
     // 用当前 3D 帧缓冲 + 新 UI 指令合成上屏

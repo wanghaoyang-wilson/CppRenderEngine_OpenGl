@@ -31,6 +31,9 @@ public:
     int width() const;
     int height() const;
 
+    // 窗口尺寸变化时重建帧缓冲 / 视口
+    void resize(int width, int height);
+
     void setMode(RenderMode mode);
     RenderMode mode() const;
 
@@ -40,8 +43,16 @@ public:
     // 3D 实体（由图元填充顶点后调用）
     void drawEntity(const Entity& e);
 
-    // 2D 屏幕方块
+    // 2D 屏幕方块（白色）
     void drawScreenRect(float x, float y, float w, float h);
+
+    // 2D 彩色矩形（GUI 组件背景 / 边框用）
+    void drawRect(float x, float y, float w, float h,
+                  float r, float g, float b, float a = 1.f);
+
+    // 2D 文本：内置 5x7 点阵字体（ASCII，小写映射为大写；非 ASCII 画占位框）
+    void drawText(float x, float y, const std::string& text, float pixelSize,
+                  float r = 1.f, float g = 1.f, float b = 1.f);
 
     // 抗锯齿开关
     void setAntiAliasing(bool on);
