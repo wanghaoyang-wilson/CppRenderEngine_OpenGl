@@ -31,6 +31,18 @@ EventType toEventType(CollisionEventKind k) {
     return EventType::CollisionStay;
 }
 
+// 计算 AABB 表面命中点处的法线（取最近的面）
+Vec3 aabbNormal(const AABB& b, const Vec3& p) {
+    Vec3 c = (b.min + b.max) * 0.5f;
+    Vec3 ext = (b.max - b.min) * 0.5f;
+    float dx = ext.x - std::fabs(p.x - c.x);
+    float dy = ext.y - std::fabs(p.y - c.y);
+    float dz = ext.z - std::fabs(p.z - c.z);
+    if (dx <= dy && dx <= dz) return Vec3(p.x < c.x ? -1.f : 1.f, 0.f, 0.f);
+    if (dy <= dx && dy <= dz) return Vec3(0.f, p.y < c.y ? -1.f : 1.f, 0.f);
+    return Vec3(0.f, 0.f, p.z < c.z ? -1.f : 1.f);
+}
+
 } // namespace
 
 struct CollisionWorld::Impl {
@@ -159,7 +171,7 @@ HitResult CollisionWorld::raycast(const Ray& ray, float maxDistance,
                 best.hitModel = true;
                 best.distance = tHit;
                 best.point = ray.origin + ray.direction * tHit;
-                best.normal = Vec3(0, 1, 0);
+                best.normal = aabbNormal(kv.second.c.root, best.point);
                 best.entityId = kv.second.entityId;
                 best.limbName.clear();
             }
@@ -178,6 +190,7 @@ HitResult CollisionWorld::raycast(const Ray& ray, float maxDistance,
                     best.hitModel = true;
                     best.distance = ltHit;
                     best.point = ray.origin + ray.direction * ltHit;
+                    best.normal = aabbNormal(local, best.point);
                     best.entityId = kv.second.entityId;
                     best.limbName = limb.name;
                 }
@@ -198,7 +211,7 @@ HitResult CollisionWorld::raycast(const Ray& ray, float maxDistance,
                 best.hitPhysics = true;
                 best.distance = tHit;
                 best.point = ray.origin + ray.direction * tHit;
-                best.normal = Vec3(0, 1, 0);
+                best.normal = aabbNormal(kv.second.c.box, best.point);
                 best.entityId = kv.second.entityId;
             }
         }
