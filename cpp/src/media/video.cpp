@@ -7,24 +7,53 @@
 //    主线程 OpenGL 循环检测 frameReady → 执行 GPU 纹理上传
 //    （GL 上下文不可跨线程调用，因此绝不在子线程触碰 GL）
 //
-//  FFmpeg 接入点：定义宏 PYRECT3D_WITH_FFMPEG=1 时在此文件里把
-//  decodeWorker 内部替换为 avformat/avcodec 的 sws_scale 输出 RGB 帧。
-//  未定义时使用内置占位帧生成（保证无外部依赖也能编译运行）。
+//  解码实现：
+//    - 优先调用外部 FFmpeg CLI（popen 管道输出 rawvideo rgb24），不依赖
+//      编译期 FFmpeg 开发库，Windows / Linux 通用；
+//    - 找不到 FFmpeg 或路径不存在时，自动切换为内置测试帧生成器（时间渐变），
+//      保证无外部依赖也能编译运行。
 // ============================================================
 #include <PyRecT3D/video.h>
 #include "core/app_registry.h"
+#if defined(PYRECT3D_WITH_GL) && PYRECT3D_WITH_GL
+#include "graphics/gl_backend.h"
+#endif
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
+
+#if defined(_WIN32)
+#  define PYR3D_POPEN _popen
+#  define PYR3D_PCLOSE _pclose
+#else
+#  define PYR3D_POPEN popen
+#  define PYR3D_PCLOSE pclose
+#endif
 
 namespace pyrect3d {
 
 namespace {
 std::atomic<std::int64_t> g_texSerial{1};
 std::atomic<std::int64_t> g_playerSerial{1};
+
+// 探测 FFmpeg 是否可用（并读取时长）
+float probeDuration(const std::string& path) {
+    std::string cmd = "ffprobe -v error -show_entries format=duration -of csv=p=0 \""
+                    + path + "\" 2>/dev/null";
+    FILE* p = PYR3D_POPEN(cmd.c_str(), "r");
+    if (!p) return 0.f;
+    char buf[64] = {};
+    float dur = 0.f;
+    if (fgets(buf, sizeof(buf), p)) dur = (float)atof(buf);
+    PYR3D_PCLOSE(p);
+    return dur > 0.f ? dur : 0.f;
 }
+} // namespace
 
 // ============================================================
 //  VideoPlayer
@@ -52,10 +81,44 @@ struct VideoPlayer::Impl {
     std::atomic<float> volume{1.f};
     float targetFps = 30.f;
 
+    // FFmpeg CLI 管道状态
+    FILE* pipe = nullptr;
+    bool useFfmpeg = false;
+
+    bool openPipe() {
+        if (pipe) { PYR3D_PCLOSE(pipe); pipe = nullptr; }
+        char cmd[1024];
+        snprintf(cmd, sizeof(cmd),
+                 "ffmpeg -loglevel quiet -i \"%s\" -vf scale=%d:%d -r %.0f -f rawvideo -pix_fmt rgb24 - 2>/dev/null",
+                 desc.path.c_str(), w, h, targetFps);
+        pipe = PYR3D_POPEN(cmd, "rb");
+        return pipe != nullptr;
+    }
+
+    void closePipe() {
+        if (pipe) { PYR3D_PCLOSE(pipe); pipe = nullptr; }
+    }
+
     // ---- 解码工作线程：只填 CPU 帧 与 置标志，不碰 GL ----
     void decodeWorker() {
-        float t = 0.f;
         double frameDt = 1.0 / (targetFps > 0 ? targetFps : 30.f);
+        const size_t frameBytes = (size_t)w * h * 3;
+        std::vector<unsigned char> frame(frameBytes);
+        float t = 0.f;
+
+        // 只有视频文件真实存在才尝试 FFmpeg 解码
+        if (!desc.path.empty()) {
+            FILE* test = fopen(desc.path.c_str(), "rb");
+            if (test) { fclose(test); useFfmpeg = openPipe(); }
+        }
+        if (useFfmpeg && pipe) {
+            float d = probeDuration(desc.path);
+            if (d > 0.f) duration = d;
+        } else {
+            useFfmpeg = false;
+            if (duration <= 0.f) duration = 30.f;
+            position.store(0.f);
+        }
 
         while (running.load()) {
             if (!playing.load()) {
@@ -63,31 +126,57 @@ struct VideoPlayer::Impl {
                 continue;
             }
 
-            if (cpuFrame.empty()) cpuFrame.assign((size_t)w * h * 3, 0);
+            bool haveFrame = false;
 
-            // ---- FFmpeg 接入点 ----
-            // av_read_frame → avcodec_send_packet/receive_frame → sws_scale 到 RGB24
-            // 写入 cpuFrame；随后 frameReady.store(true)
-            // ---- 占位实现：生成时间渐变帧（演示多实例并发解码）----
-            for (int y = 0; y < h; ++y) {
-                for (int x = 0; x < w; ++x) {
-                    size_t i = ((size_t)y * w + x) * 3;
-                    unsigned char r = (unsigned char)((x * 255 / (w > 0 ? w : 1) + (int)(t * 40)) & 0xFF);
-                    unsigned char g = (unsigned char)((y * 255 / (h > 0 ? h : 1) + (int)(t * 25)) & 0xFF);
-                    unsigned char b = (unsigned char)((int)(t * 60) & 0xFF);
-                    cpuFrame[i] = r; cpuFrame[i + 1] = g; cpuFrame[i + 2] = b;
+            if (useFfmpeg && pipe) {
+                size_t got = fread(frame.data(), 1, frameBytes, pipe);
+                if (got == frameBytes) {
+                    haveFrame = true;
+                } else {
+                    // 读到文件尾
+                    closePipe();
+                    if (desc.loop) {
+                        if (openPipe()) { position.store(0.f); t = 0.f; continue; }
+                    }
+                    playing.store(false);
+                    finishPending.store(true);
+                    if (position.load() >= duration) position.store(duration);
+                    continue;
                 }
+            } else {
+                // ---- 无 FFmpeg：时间渐变测试帧（演示多实例并发解码）----
+                for (int y = 0; y < h; ++y) {
+                    for (int x = 0; x < w; ++x) {
+                        size_t i = ((size_t)y * w + x) * 3;
+                        unsigned char r = (unsigned char)((x * 255 / (w > 0 ? w : 1) + (int)(t * 40)) & 0xFF);
+                        unsigned char g = (unsigned char)((y * 255 / (h > 0 ? h : 1) + (int)(t * 25)) & 0xFF);
+                        unsigned char b = (unsigned char)((int)(t * 60) & 0xFF);
+                        frame[i] = r; frame[i + 1] = g; frame[i + 2] = b;
+                    }
+                }
+                haveFrame = true;
             }
 
-            frameSerial.fetch_add(1);
-            frameReady.store(true);
+            if (haveFrame) {
+                {
+                    std::lock_guard<std::mutex> lk(mtx);
+                    cpuFrame = frame;
+                }
+                frameSerial.fetch_add(1);
+                frameReady.store(true);
 
-            position.store(position.load() + (float)frameDt);
-            t += frameDt;
-            if (desc.loop && duration > 0.f && position.load() >= duration) position.store(0.f);
+                float pos = position.load() + (float)frameDt;
+                if (duration > 0.f && pos >= duration) {
+                    if (desc.loop) { pos = 0.f; t = 0.f; if (useFfmpeg) { closePipe(); openPipe(); } }
+                    else { pos = duration; }
+                }
+                position.store(pos);
+                t += (float)frameDt;
+            }
 
             std::this_thread::sleep_for(std::chrono::duration<double>(frameDt));
         }
+        closePipe();
     }
 };
 
@@ -96,6 +185,11 @@ VideoPlayer::VideoPlayer(std::int64_t id) : impl_(new Impl()) { impl_->id = id; 
 VideoPlayer::~VideoPlayer() {
     impl_->running.store(false);
     if (impl_->worker.joinable()) impl_->worker.join();
+    if (impl_->tex.id != 0) {
+#if defined(PYRECT3D_WITH_GL) && PYRECT3D_WITH_GL
+        gl::deleteTexture(impl_->tex.id);
+#endif
+    }
     delete impl_;
 }
 
@@ -121,12 +215,21 @@ bool VideoPlayer::autoBind() {
 }
 
 bool VideoPlayer::open(const VideoDesc& desc) {
+    if (impl_->running.load() && impl_->worker.joinable()) {
+        impl_->running.store(false);
+        impl_->worker.join();
+    }
     impl_->desc = desc;
     impl_->volume.store(desc.volume);
     impl_->w = 640;
     impl_->h = 360;
-    impl_->duration = 30.f;            // 占位时长；FFmpeg 接入后取 stream duration
-    impl_->cpuFrame.assign((size_t)impl_->w * impl_->h * 3, 0);
+    impl_->duration = 30.f;
+    impl_->position.store(0.f);
+    {
+        std::lock_guard<std::mutex> lk(impl_->mtx);
+        impl_->cpuFrame.assign((size_t)impl_->w * impl_->h * 3, 0);
+    }
+    impl_->frameReady.store(false);
 
     impl_->running.store(true);
     impl_->worker = std::thread([this] { impl_->decodeWorker(); });
@@ -164,6 +267,12 @@ bool VideoPlayer::seek(float seconds) {
     if (d > 0.f && seconds > d) seconds = d;
     if (seconds < 0.f) seconds = 0.f;
     impl_->position.store(seconds);
+    // FFmpeg 管道无法便宜跳转：循环模式下把当前位置对齐后从下一轮生效
+    // （非循环时从开场重新开始）
+    if (impl_->useFfmpeg) {
+        impl_->closePipe();
+        if (impl_->running.load()) impl_->openPipe();
+    }
     return true;
 }
 
@@ -188,7 +297,11 @@ bool VideoPlayer::uploadPendingFrame() {
     impl_->tex.frameSerial = impl_->frameSerial.load();
     impl_->tex.valid = true;
     // GL 纹理上传点：此处必须在持有 GL 上下文的渲染主线程执行
-    // glTexImage2D / glTexSubImage2D(cpuFrame)
+#if defined(PYRECT3D_WITH_GL) && PYRECT3D_WITH_GL
+    if (gl::available() && !impl_->cpuFrame.empty()) {
+        gl::uploadTexture(impl_->tex.id, impl_->w, impl_->h, impl_->cpuFrame.data());
+    }
+#endif
     return true;
 }
 
