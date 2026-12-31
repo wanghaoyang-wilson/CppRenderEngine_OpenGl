@@ -36,7 +36,7 @@ build.bat
       单独一问：是否把被裁掉的源码从磁盘删掉（默认 n，删了要 git restore 才能回来）
 ```
 
-产物都落在 `build\`：
+产物都落在 `PY.build\`：
 
 | 模式 | 产物 |
 |------|------|
@@ -111,7 +111,7 @@ cmake --build build -j
 
 ```bash
 ./build.sh --tests            # Linux：编完直接跑
-./build/smoke_v2              # 或单独跑，42 项断言
+./PY.build/smoke_v2              # 或单独跑，42 项断言
 ```
 
 覆盖：数学、场景克隆/召唤、消息队列优先级与路由、双碰撞箱射线、视频帧上传、合成层脏区域、GUI 事件、模块裁剪。

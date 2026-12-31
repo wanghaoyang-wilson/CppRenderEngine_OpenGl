@@ -10,8 +10,11 @@
 #include "math.h"
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace pyrect3d {
+
+class Renderer;
 
 struct PYRECT3D_API Rect {
     float x = 0, y = 0, w = 0, h = 0;
@@ -33,6 +36,7 @@ struct PYRECT3D_API GuiEvent {
     bool clickOutside = false; // 拖出后在区域外松开
     int  mouseX = 0, mouseY = 0;
     float dragDx = 0.f, dragDy = 0.f;  // 拖拽位移
+    int  wheel = 0;                    // 滚轮增量（ScrollContainer 使用）
 };
 
 class PYRECT3D_API Widget {
@@ -82,6 +86,8 @@ public:
 
 private:
     bool hovered_ = false;
+    bool pressed_ = false;       // 在组件内按下且尚未松开
+    bool draggedOut_ = false;    // 按住并已拖出组件区域
 };
 
 class PYRECT3D_API Text : public Widget {
@@ -107,8 +113,12 @@ public:
 class PYRECT3D_API Container : public Widget {
 public:
     explicit Container(const Rect& r);
+    ~Container() override;
     void addChild(Widget* w);
     void draw() override;
+
+protected:
+    const std::vector<Widget*>& children() const;
 
 private:
     struct Impl;
@@ -120,11 +130,13 @@ class PYRECT3D_API ScrollContainer : public Container {
 public:
     explicit ScrollContainer(const Rect& r);
     void onEvent(const GuiEvent& e) override;  // 处理滚轮
+    void draw() override;                      // 按滚动偏移绘制子组件
     void setScroll(float offset);
     float scroll() const;
 
 private:
     float scroll_ = 0.f;
+    float contentHeight_ = 0.f;
 };
 
 // GUI 系统：管理所有组件、事件派发
@@ -135,6 +147,9 @@ public:
 
     void addWidget(Widget* w);
     void removeWidget(Widget* w);
+
+    // 绑定绘制用的渲染器（由窗口/UIInstance 在 drawAll 前设置）
+    void setRenderer(Renderer* renderer);
 
     // 由消息循环调用：根据鼠标状态派发 OnHover / OnClick
     void dispatch(const GuiEvent& base);

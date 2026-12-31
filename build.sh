@@ -7,6 +7,7 @@
 #    ./build.sh                      默认：Release + 共享库 + GL 关
 #    ./build.sh --static             静态库 libPyRecT3D.a
 #    ./build.sh --gl=on              启用 glad + OpenGL 3.3 Core
+#  产物目录统一为 PY.build/（避免与其它工程的 build/ 目录冲突）
 #    ./build.sh --trim=video,audio   裁剪模块（gui / video / audio / physics）
 #    ./build.sh --examples           额外编三个 C++ 示例
 #    ./build.sh --tests              编译并运行 smoke_v2 冒烟测试
@@ -18,7 +19,7 @@ cd "$(dirname "$0")"
 SRC=cpp/src
 INC=cpp/include
 GLAD=cpp/third_party/glad
-OUT=build
+OUT=PY.build
 OBJDIR="$OUT/obj"
 
 LIBTYPE=shared
@@ -77,6 +78,7 @@ FILES=(
   "$SRC/graphics/compositor.cpp"
   "$SRC/graphics/gl_backend.cpp"
   "$SRC/core/platform/x11_input.cpp"
+  "$SRC/core/platform/platform_info.cpp"
 )
 [ "$GUI" = "1" ]     && FILES+=("$SRC/ui/gui.cpp")
 [ "$VIDEO" = "1" ]   && FILES+=("$SRC/media/video.cpp")
@@ -101,7 +103,8 @@ if [ "$GL" = "1" ]; then
 fi
 
 LIBS="-lX11 -ldl -lpthread"
-[ "$GL" = "1" ] && LIBS="$LIBS -lGL"
+# 平台层（GLX）始终需要 libGL；GL 后端本身是否启用仍由 PYRECT3D_WITH_GL 决定
+LIBS="$LIBS -lGL"
 
 if [ "$LIBTYPE" = "shared" ]; then
   $CXX -shared $LOPT -o "$OUT/libPyRecT3D.so" "${OBJS[@]}" $LIBS
