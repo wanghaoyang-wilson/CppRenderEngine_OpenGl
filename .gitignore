@@ -1,5 +1,6 @@
 # ---- 构建产物 ----
 build/
+PY.build/
 *.o
 *.obj
 *.a

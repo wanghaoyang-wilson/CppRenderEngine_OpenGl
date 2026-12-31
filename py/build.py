@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BUILD_DIR = os.path.join(ROOT, "build")
+BUILD_DIR = os.path.join(ROOT, "PY.build")
 PKG_DIR = os.path.join(ROOT, "py", "package")
 
 

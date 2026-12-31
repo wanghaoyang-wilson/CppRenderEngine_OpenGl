@@ -31,6 +31,18 @@ public:
 
     // 交换缓冲
     virtual void swapBuffers() = 0;
+
+    // 把本窗口的 GL 上下文设为当前（多窗口渲染前切换上下文）
+    virtual bool makeCurrent() { return true; }
+
+    // 平台层是否收到了关闭请求（WM_CLOSE / WM_DELETE_WINDOW / WM_QUIT）
+    virtual bool closeRequested() const { return false; }
+
+    // 修改窗口标题
+    virtual void setTitle(const std::string&) {}
+
+    // 查询当前客户区尺寸（窗口被拖动缩放后同步给渲染器）
+    virtual void clientSize(int& w, int& h) const { (void)w; (void)h; }
 };
 
 // 工厂：按平台创建
