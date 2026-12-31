@@ -8,6 +8,7 @@
 #include "core/app_registry.h"
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <thread>
 #include <vector>
 
@@ -61,7 +62,11 @@ ScrollContainer* UIInstance::addScrollContainer(const Rect& r) {
     return c;
 }
 
-void UIInstance::drawAll() { impl_->gui.drawAll(); }
+void UIInstance::drawAll() {
+    // 把窗口的渲染器挂到 GUI 上（组件 draw() 通过它画 2D 图元）
+    impl_->gui.setRenderer(impl_->window ? impl_->window->renderer() : nullptr);
+    impl_->gui.drawAll();
+}
 
 // ============================================================
 //  WindowInstance
@@ -82,6 +87,10 @@ struct WindowInstance::Impl {
     bool engineReady = false;   // 无显示环境下为 false（headless）
     bool uiWeakBound = false;
 
+    // GUI 事件派发用的上一帧输入快照
+    InputState prevInput;
+    bool hasPrevInput = false;
+
     Impl() : queue(0) {}
 };
 
@@ -91,6 +100,7 @@ WindowInstance::WindowInstance(std::int64_t id) : impl_(new Impl()) {
 }
 
 WindowInstance::~WindowInstance() {
+    impl_->engine.shutdown();
     delete impl_->ui;
     delete impl_->camera;
     delete impl_;
@@ -100,9 +110,13 @@ std::int64_t WindowInstance::id() const { return impl_->id; }
 MessageQueue* WindowInstance::queue() { return &impl_->queue; }
 Scene& WindowInstance::scene() { return impl_->scene; }
 Entity* WindowInstance::camera() { return impl_->camera; }
+Renderer* WindowInstance::renderer() { return &impl_->renderer; }
 int WindowInstance::width() const { return impl_->w; }
 int WindowInstance::height() const { return impl_->h; }
-void WindowInstance::setTitle(const std::string& title) { impl_->title = title; }
+void WindowInstance::setTitle(const std::string& title) {
+    impl_->title = title;
+    impl_->engine.setTitle(title);
+}
 
 UIInstance* WindowInstance::createUI() {
     if (impl_->ui) return impl_->ui;
@@ -112,6 +126,9 @@ UIInstance* WindowInstance::createUI() {
 }
 
 void WindowInstance::renderScene() {
+    // 把本窗口的 GL 上下文设为当前（多窗口下多个上下文共享渲染资源时必需）
+    if (impl_->engineReady) impl_->engine.makeCurrent();
+
     impl_->renderer.beginFrame();
     impl_->scene.forEach([this](std::int64_t, Entity& e) {
         impl_->renderer.drawEntity(e);
@@ -120,9 +137,27 @@ void WindowInstance::renderScene() {
 }
 
 void WindowInstance::present() {
-    if (impl_->compositor.sceneDirty()) renderScene();
+    // 窗口被拖动缩放后同步尺寸（渲染器 / 视口 / 软件帧缓冲一并更新）
+    if (impl_->engineReady) {
+        impl_->engine.makeCurrent();
+        int cw = impl_->w, ch = impl_->h;
+        impl_->engine.clientSize(cw, ch);
+        if (cw > 0 && ch > 0 && (cw != impl_->w || ch != impl_->h)) {
+            impl_->w = cw; impl_->h = ch;
+            impl_->renderer.resize(cw, ch);
+        }
+    }
+
+    // 每帧重绘：清屏 → 3D 场景 → 2D UI 叠加 → 上屏
+    impl_->renderer.beginFrame();
+    impl_->scene.forEach([this](std::int64_t, Entity& e) {
+        impl_->renderer.drawEntity(e);
+    });
     if (impl_->ui) impl_->ui->drawAll();
-    impl_->compositor.present();
+    impl_->renderer.endFrame();
+
+    impl_->compositor.setSceneDirty(false);
+    if (impl_->engineReady) impl_->engine.swapBuffers();
 }
 
 // ============================================================
@@ -167,17 +202,17 @@ WindowInstance* ExplicitApp::createWindow(const WindowDesc& desc) {
     win->impl_->w = desc.width;
     win->impl_->h = desc.height;
 
-    // 渲染器初始化（软件回退始终可用）
+    // 先创建窗口与 GL 上下文（glad 加载需要已有当前上下文）
+    win->impl_->engineReady =
+        win->impl_->engine.init(desc.width, desc.height, desc.title, desc.nativeHandle);
+
+    // 再初始化渲染器：GL 可用走真后端，否则自动回落软件光栅化
     win->impl_->renderer.init(desc.width, desc.height);
     win->impl_->compositor.attach(&win->impl_->renderer);
 
     // 相机占位实体
     win->impl_->camera = new Entity(0);
     win->impl_->camera->setPosition(Vec3(0, 0, 0));
-
-    // 窗口创建（无显示环境 headless，不视为失败）
-    win->impl_->engineReady =
-        win->impl_->engine.init(desc.width, desc.height, desc.title, desc.nativeHandle);
 
     // 每个窗口自动获得一个子消息队列
     if (impl_->windows.empty()) {
@@ -255,11 +290,15 @@ bool ExplicitApp::pump() {
     // 1) 主消息队列：窗口级输入最高优先级，先派发
     MainMessageQueue::instance().pump();
 
-    // 2) 逐窗口：读取平台输入 → 发布输入事件 → 物理/渲染
+    // 2) 逐窗口：读取平台输入 → 发布输入事件 → GUI 派发 → 渲染
     for (auto* w : impl_->windows) {
         if (!w) continue;
         if (w->impl_->engineReady) {
-            w->impl_->engine.pump();
+            if (!w->impl_->engine.pump()) {
+                // 窗口被关闭（WM_CLOSE / Alt+F4 / 关闭按钮）
+                impl_->quit.store(true);
+                break;
+            }
             const InputState& in = w->impl_->engine.input();
 
             Message mv;
@@ -285,21 +324,42 @@ bool ExplicitApp::pump() {
                 q.type = EventType::AppQuit;
                 q.priority = EventPriority::WindowInput;
                 MainMessageQueue::instance().publish(q);
+                impl_->quit.store(true);
             }
+
+            // ---- GUI 事件派发：把当前输入快照转成 GuiEvent 发给本窗口 UI ----
+            if (w->impl_->ui) {
+                const int leftIdx = (int)Key::MouseLeft;
+                bool left = in.keys[leftIdx];
+                bool prevLeft = w->impl_->hasPrevInput ? w->impl_->prevInput.keys[leftIdx] : false;
+                GuiEvent ev;
+                ev.mouseX = in.mouseX;
+                ev.mouseY = in.mouseY;
+                ev.hovered = true;
+                ev.pressed = left && !prevLeft;
+                ev.released = !left && prevLeft;
+                ev.clicked = ev.released;
+                ev.dragMove = left && (in.mouseDeltaX != 0 || in.mouseDeltaY != 0);
+                ev.dragDx = (float)in.mouseDeltaX;
+                ev.dragDy = (float)in.mouseDeltaY;
+                w->impl_->ui->gui().dispatch(ev);
+            }
+            w->impl_->prevInput = in;
+            w->impl_->hasPrevInput = true;
         }
 
-        // 渲染：场景脏才重绘，UI 只叠加（Docker 式软更新）
+        // 渲染 + 上屏
         w->present();
     }
 
     // 3) 媒体：子线程解码帧在主线程上传
     MediaManager::instance().tick();
 
-    // 4) 无事可做时让出 CPU（真实实现由 vsync 驱动）
+    // 4) 无事可做时让出 CPU（有 vsync 的平台 swapBuffers 内部已等垂直同步）
     if (!impl_->windows.empty()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
     }
-    return true;
+    return !impl_->quit.load();
 }
 
 int ExplicitApp::run() {
