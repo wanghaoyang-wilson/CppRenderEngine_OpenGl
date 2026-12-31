@@ -1,5 +1,5 @@
 // ============================================================
-//  PyRecT3D — cpp/src/renderer/gl_backend.h
+//  PyRecT3D — cpp/src/graphics/gl_backend.h
 //  OpenGL 3.3 Core / GLES 3.0 硬后端（内部头文件，不对外暴露）
 //
 //  设计原则（与引擎"给一块画布、其余交给你"的思路一致）：
@@ -12,7 +12,9 @@
 // ============================================================
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace pyrect3d {
 namespace gl {
@@ -31,9 +33,20 @@ void endFrame();
 // 画一个单位立方体：model 为 4x4 列主序浮点数组，viewProj 同理
 void drawCube(const float* model4x4, const float* viewProj4x4, bool wireframe);
 
-// 2D 矩形（屏幕坐标，原点左下），用于 UI 合批
+// 2D 矩形（屏幕坐标，原点左上，y 向下），用于 UI 合批
 void drawScreenRect(float x, float y, float w, float h,
                     float r, float g, float b, float a);
+
+// 2D 纹理矩形（视频动态材质 / 组件贴图）
+void drawTextureRect(float x, float y, float w, float h,
+                     std::int64_t texId, float alpha);
+
+// 上传/更新一张 RGB24 纹理（主线程调用，视频帧解码完成后上传）
+bool uploadTexture(std::int64_t id, int w, int h, const unsigned char* rgb);
+void deleteTexture(std::int64_t id);
+
+// 回读当前帧缓冲（RGB24，行序已翻转为从上到下），供 Renderer::saveFrame 导出
+bool readPixels(int& w, int& h, std::vector<unsigned char>& rgb);
 
 // 视口尺寸变化
 void resize(int width, int height);

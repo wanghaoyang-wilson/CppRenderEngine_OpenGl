@@ -47,7 +47,7 @@ g++ -std=c++17 main.cpp -Icpp/include -Lbuild -lPyRecT3D -o demo
 LD_LIBRARY_PATH=build ./demo
 
 # Windows (MSVC)
-cl /std:c++17 main.cpp /Icpp/include /link build\PyRecT3D.lib
+cl /std:c++17 main.cpp /Icpp/include /link PY.build\PyRecT3D.lib
 ```
 
 ## 4. 显式 API（多窗口 / 详细配置）
@@ -57,7 +57,7 @@ cl /std:c++17 main.cpp /Icpp/include /link build\PyRecT3D.lib
 ## 5. 验证环境
 
 ```bash
-./build/smoke_v2       # 42 项无头测试，全绿即环境正常
+./PY.build/smoke_v2       # 42 项无头测试，全绿即环境正常
 ```
 
 ## 常见问题

@@ -56,6 +56,9 @@ public:
     // 外部请求关闭消息循环
     void requestClose();
 
+    // 手动交换前后缓冲（外部接管循环时由调用方在每帧渲染后调用）
+    void swapBuffers();
+
     // 注入外部帧回调（接管渲染/输入用）
     void setFrameCallback(FrameCallback cb);
 
@@ -64,6 +67,15 @@ public:
 
     // 平台粘合内部句柄（不对外暴露细节）
     void* nativeHandle() const;
+
+    // 多窗口：把本窗口的 GL 上下文设为当前（渲染前由引擎/窗口层调用）
+    bool makeCurrent();
+
+    // 窗口被拖动缩放后同步客户区尺寸
+    void clientSize(int& w, int& h) const;
+
+    // 修改窗口标题
+    void setTitle(const std::string& title);
 
 private:
     struct Impl;

@@ -29,6 +29,7 @@ add_library(pyrect3d STATIC
   ${PYR3D_SRC}/core/explicit_app.cpp
   ${PYR3D_SRC}/core/implicit_api.cpp
   ${PYR3D_SRC}/core/platform/android_platform.cpp
+  ${PYR3D_SRC}/core/platform/platform_info.cpp
   ${PYR3D_SRC}/graphics/renderer.cpp
   ${PYR3D_SRC}/graphics/compositor.cpp
   ${PYR3D_SRC}/graphics/gl_backend.cpp
