@@ -121,7 +121,7 @@ build.bat
 
 - DLL：include 只加 `cpp\include`，`LoadLibraryA("PyRecT3D.dll")` + `GetProcAddress`。
 - LIB：自己的工程加 `/DPYRECT3D_STATIC=1`（否则 `export.h` 会当成 dllimport 去找导入库），
-  再链接 `build\PyRecT3D.lib`。
+  再链接 `PY.build\PyRecT3D.lib`。
 
 ### Linux
 
